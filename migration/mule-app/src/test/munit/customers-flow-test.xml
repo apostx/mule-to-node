@@ -1,0 +1,71 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xmlns:munit="http://www.mulesoft.org/schema/mule/munit"
+      xmlns:munit-tools="http://www.mulesoft.org/schema/mule/munit-tools"
+      xmlns:db="http://www.mulesoft.org/schema/mule/db"
+      xsi:schemaLocation="
+        http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/munit http://www.mulesoft.org/schema/mule/munit/current/mule-munit.xsd
+        http://www.mulesoft.org/schema/mule/munit-tools http://www.mulesoft.org/schema/mule/munit-tools/current/mule-munit-tools.xsd
+        http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd">
+
+    <munit:config name="customers-flow-test.xml" />
+
+    <munit:test name="legacy_customers_flow_returns_mapped_json">
+        <munit:behavior>
+            <munit-tools:mock-when processor="db:stored-procedure">
+                <munit-tools:with-attributes>
+                    <munit-tools:with-attribute whereValue="SP_GET_CUSTOMER" attributeName="doc:name" />
+                </munit-tools:with-attributes>
+                <munit-tools:then-return>
+                    <munit-tools:payload value="#[output application/java
+---
+{
+  p_cursor: [
+    { ID: 1, FIRST_NAME: 'Alice', LAST_NAME: 'Anderson', EMAIL: 'alice@example.com', CREATED_AT: '2025-01-01' }
+  ]
+}]" />
+                </munit-tools:then-return>
+            </munit-tools:mock-when>
+        </munit:behavior>
+
+        <munit:execution>
+            <munit:set-event>
+                <munit:attributes value="#[output application/java --- { uriParams: { id: '1' } }]" />
+            </munit:set-event>
+            <flow-ref name="get-customer-by-id" />
+        </munit:execution>
+
+        <munit:validation>
+            <munit-tools:assert-that expression="#[payload.id]"        is="#[MunitTools::equalTo(1)]" />
+            <munit-tools:assert-that expression="#[payload.firstName]" is="#[MunitTools::equalTo('Alice')]" />
+            <munit-tools:assert-that expression="#[payload.email]"     is="#[MunitTools::equalTo('alice@example.com')]" />
+        </munit:validation>
+    </munit:test>
+
+    <munit:test name="legacy_customers_flow_returns_404_when_not_found">
+        <munit:behavior>
+            <munit-tools:mock-when processor="db:stored-procedure">
+                <munit-tools:with-attributes>
+                    <munit-tools:with-attribute whereValue="SP_GET_CUSTOMER" attributeName="doc:name" />
+                </munit-tools:with-attributes>
+                <munit-tools:then-return>
+                    <munit-tools:payload value="#[output application/java --- { p_cursor: [] }]" />
+                </munit-tools:then-return>
+            </munit-tools:mock-when>
+        </munit:behavior>
+
+        <munit:execution>
+            <munit:set-event>
+                <munit:attributes value="#[output application/java --- { uriParams: { id: '999' } }]" />
+            </munit:set-event>
+            <flow-ref name="get-customer-by-id" />
+        </munit:execution>
+
+        <munit:validation>
+            <munit-tools:assert-that expression="#[vars.httpStatus as Number]" is="#[MunitTools::equalTo(404)]" />
+        </munit:validation>
+    </munit:test>
+
+</mule>

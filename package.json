@@ -1,0 +1,23 @@
+{
+  "name": "mule-nodejs-integration",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Mule ↔ Node.js integration sample. Root-level lifecycle + test scripts for the whole stack.",
+  "scripts": {
+    "start": "docker compose -f docker-compose.yml -f migration/docker-compose.override.yml --profile all up -d --build",
+    "stop": "docker compose -f docker-compose.yml -f migration/docker-compose.override.yml --profile all down",
+    "logs": "docker compose -f docker-compose.yml -f migration/docker-compose.override.yml --profile all logs -f",
+    "status": "docker compose -f docker-compose.yml -f migration/docker-compose.override.yml --profile all ps",
+
+    "test": "npm run test:unit && npm run test:integration && npm run test:pact:consumer && npm run test:pact:provider && npm run test:parity && npm run test:e2e",
+    "test:unit": "npm test --prefix migration/node-services",
+    "test:integration": "npm run test:integration --prefix migration/node-services",
+    "test:pact:consumer": "npm run test:pact:consumer --prefix migration/node-services",
+    "test:pact:provider": "npm run test:pact:provider --prefix migration/node-services",
+    "test:parity": "npm test --prefix tests/parity",
+    "test:e2e": "npm test --prefix tests/e2e",
+    "test:munit:learning": "node scripts/munit.js mule-learning",
+    "test:munit:migration": "node scripts/munit.js migration/mule-app",
+    "test:munit": "npm run test:munit:learning && npm run test:munit:migration"
+  }
+}

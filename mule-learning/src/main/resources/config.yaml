@@ -1,0 +1,16 @@
+http:
+  port: "8081"
+
+oracle:
+  host: "${ORACLE_HOST}"
+  port: "${ORACLE_PORT}"
+  service: "${ORACLE_SERVICE}"
+  user: "${ORACLE_USER}"
+  password: "${ORACLE_PASSWORD}"
+
+mysql:
+  host: "${MYSQL_HOST}"
+  port: "${MYSQL_PORT}"
+  db: "${MYSQL_DB}"
+  user: "${MYSQL_USER}"
+  password: "${MYSQL_PASSWORD}"

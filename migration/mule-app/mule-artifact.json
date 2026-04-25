@@ -1,0 +1,9 @@
+{
+  "minMuleVersion": "4.4.0",
+  "configs": [
+    "customers-flow.xml"
+  ],
+  "redeploymentEnabled": true,
+  "name": "migration-mule-app",
+  "requiredProduct": "MULE"
+}

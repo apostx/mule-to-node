@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xmlns:munit="http://www.mulesoft.org/schema/mule/munit"
+      xmlns:munit-tools="http://www.mulesoft.org/schema/mule/munit-tools"
+      xmlns:db="http://www.mulesoft.org/schema/mule/db"
+      xsi:schemaLocation="
+        http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/munit http://www.mulesoft.org/schema/mule/munit/current/mule-munit.xsd
+        http://www.mulesoft.org/schema/mule/munit-tools http://www.mulesoft.org/schema/mule/munit-tools/current/mule-munit-tools.xsd
+        http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd">
+
+    <munit:config name="orders-flow-test.xml" />
+
+    <munit:test name="get-orders-by-customer_returns_mapped_rows"
+                description="Mocks the MySQL SELECT and asserts DataWeave maps snake_case to camelCase">
+        <munit:behavior>
+            <munit-tools:mock-when processor="db:select">
+                <munit-tools:with-attributes>
+                    <munit-tools:with-attribute whereValue="SELECT orders" attributeName="doc:name" />
+                </munit-tools:with-attributes>
+                <munit-tools:then-return>
+                    <munit-tools:payload value="#[output application/java
+---
+[
+  { id: 101, customer_id: 1, product: 'Laptop', amount: 1299.99, created_at: '2025-01-10T00:00:00Z' },
+  { id: 102, customer_id: 1, product: 'Mouse',  amount:   25.50, created_at: '2025-01-11T00:00:00Z' }
+]]" />
+                </munit-tools:then-return>
+            </munit-tools:mock-when>
+        </munit:behavior>
+
+        <munit:execution>
+            <munit:set-event>
+                <munit:attributes value="#[output application/java --- { queryParams: { customerId: '1' } }]" />
+            </munit:set-event>
+            <flow-ref name="get-orders-by-customer" />
+        </munit:execution>
+
+        <munit:validation>
+            <munit-tools:assert-that expression="#[sizeOf(payload)]"
+                                     is="#[MunitTools::equalTo(2)]" />
+            <munit-tools:assert-that expression="#[payload[0].customerId]"
+                                     is="#[MunitTools::equalTo(1)]" />
+            <munit-tools:assert-that expression="#[payload[0].product]"
+                                     is="#[MunitTools::equalTo('Laptop')]" />
+        </munit:validation>
+    </munit:test>
+
+    <munit:test name="get-orders-by-customer_returns_empty_array_when_no_rows">
+        <munit:behavior>
+            <munit-tools:mock-when processor="db:select">
+                <munit-tools:with-attributes>
+                    <munit-tools:with-attribute whereValue="SELECT orders" attributeName="doc:name" />
+                </munit-tools:with-attributes>
+                <munit-tools:then-return>
+                    <munit-tools:payload value="#[output application/java --- []]" />
+                </munit-tools:then-return>
+            </munit-tools:mock-when>
+        </munit:behavior>
+
+        <munit:execution>
+            <munit:set-event>
+                <munit:attributes value="#[output application/java --- { queryParams: { customerId: '999' } }]" />
+            </munit:set-event>
+            <flow-ref name="get-orders-by-customer" />
+        </munit:execution>
+
+        <munit:validation>
+            <munit-tools:assert-that expression="#[sizeOf(payload)]"
+                                     is="#[MunitTools::equalTo(0)]" />
+        </munit:validation>
+    </munit:test>
+
+</mule>

@@ -1,0 +1,9 @@
+http:
+  port: "8091"
+
+oracle:
+  host: "${ORACLE_HOST}"
+  port: "${ORACLE_PORT}"
+  service: "${ORACLE_SERVICE}"
+  user: "${ORACLE_USER}"
+  password: "${ORACLE_PASSWORD}"

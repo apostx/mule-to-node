@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:db="http://www.mulesoft.org/schema/mule/db"
+      xsi:schemaLocation="
+        http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+        http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd">
+
+    <configuration-properties file="config.yaml" />
+
+    <http:listener-config name="HTTP_Listener_config" doc:name="HTTP Listener config">
+        <http:listener-connection host="0.0.0.0" port="${http.port}" />
+    </http:listener-config>
+
+    <db:config name="Oracle_Config" doc:name="Oracle Config">
+        <db:oracle-connection
+            host="${oracle.host}"
+            port="${oracle.port}"
+            user="${oracle.user}"
+            password="${oracle.password}"
+            serviceName="${oracle.service}" />
+    </db:config>
+
+    <db:config name="MySQL_Config" doc:name="MySQL Config">
+        <db:my-sql-connection
+            host="${mysql.host}"
+            port="${mysql.port}"
+            user="${mysql.user}"
+            password="${mysql.password}"
+            database="${mysql.db}" />
+    </db:config>
+
+</mule>

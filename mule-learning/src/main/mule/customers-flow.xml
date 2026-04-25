@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:db="http://www.mulesoft.org/schema/mule/db"
+      xsi:schemaLocation="
+        http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+        http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd">
+
+    <flow name="get-customer-by-id" doc:name="GET /customers/{id}">
+        <http:listener config-ref="HTTP_Listener_config" path="/customers/{id}" allowedMethods="GET">
+            <http:response statusCode="#[vars.httpStatus default 200]" />
+            <http:error-response statusCode="#[vars.httpStatus default 500]" />
+        </http:listener>
+
+        <db:stored-procedure doc:name="SP_GET_CUSTOMER" config-ref="Oracle_Config">
+            <db:sql><![CDATA[{ CALL sp_get_customer(:p_id, :p_cursor) }]]></db:sql>
+            <db:input-parameters><![CDATA[#[{ 'p_id' : attributes.uriParams.id as Number }]]]></db:input-parameters>
+            <db:output-parameters>
+                <db:output-parameter key="p_cursor" type="REF_CURSOR" />
+            </db:output-parameters>
+        </db:stored-procedure>
+
+        <choice doc:name="Found?">
+            <when expression="#[sizeOf(payload.p_cursor default []) == 0]">
+                <set-variable variableName="httpStatus" value="404" />
+                <set-payload doc:name="Not Found" mimeType="application/json" value="#[%dw 2.0
+output application/json
+---
+{ error: 'Customer not found', id: attributes.uriParams.id }]" />
+            </when>
+            <otherwise>
+                <set-payload doc:name="Customer → JSON" mimeType="application/json" value="#[%dw 2.0
+output application/json
+---
+{
+  id:        payload.p_cursor[0].ID,
+  firstName: payload.p_cursor[0].FIRST_NAME,
+  lastName:  payload.p_cursor[0].LAST_NAME,
+  email:     payload.p_cursor[0].EMAIL,
+  createdAt: payload.p_cursor[0].CREATED_AT
+}]" />
+            </otherwise>
+        </choice>
+
+        <error-handler>
+            <on-error-propagate type="ANY" doc:name="Any error → 500">
+                <set-variable variableName="httpStatus" value="500" />
+                <set-payload mimeType="application/json" value='#[output application/json --- { error: error.description default "Internal error" }]' />
+            </on-error-propagate>
+        </error-handler>
+    </flow>
+
+    <flow name="create-customer" doc:name="POST /customers">
+        <http:listener config-ref="HTTP_Listener_config" path="/customers" allowedMethods="POST">
+            <http:response statusCode="#[vars.httpStatus default 201]" />
+            <http:error-response statusCode="#[vars.httpStatus default 500]" />
+        </http:listener>
+
+        <db:stored-procedure doc:name="SP_CREATE_CUSTOMER" config-ref="Oracle_Config">
+            <db:sql><![CDATA[{ CALL sp_create_customer(:p_first, :p_last, :p_email, :p_new_id) }]]></db:sql>
+            <db:input-parameters><![CDATA[#[{
+  'p_first' : payload.firstName,
+  'p_last'  : payload.lastName,
+  'p_email' : payload.email
+}]]]></db:input-parameters>
+            <db:output-parameters>
+                <db:output-parameter key="p_new_id" type="NUMERIC" />
+            </db:output-parameters>
+        </db:stored-procedure>
+
+        <set-payload doc:name="Created → JSON" mimeType="application/json" value='#[output application/json --- { id: payload.p_new_id, status: "created" }]' />
+
+        <error-handler>
+            <on-error-propagate type="ANY">
+                <set-variable variableName="httpStatus" value="500" />
+                <set-payload mimeType="application/json" value='#[output application/json --- { error: error.description default "Internal error" }]' />
+            </on-error-propagate>
+        </error-handler>
+    </flow>
+
+</mule>

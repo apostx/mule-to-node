@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xmlns:munit="http://www.mulesoft.org/schema/mule/munit"
+      xmlns:munit-tools="http://www.mulesoft.org/schema/mule/munit-tools"
+      xmlns:db="http://www.mulesoft.org/schema/mule/db"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xsi:schemaLocation="
+        http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/munit http://www.mulesoft.org/schema/mule/munit/current/mule-munit.xsd
+        http://www.mulesoft.org/schema/mule/munit-tools http://www.mulesoft.org/schema/mule/munit-tools/current/mule-munit-tools.xsd
+        http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd
+        http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd">
+
+    <munit:config name="customers-flow-test.xml">
+        <munit:parameterizations />
+    </munit:config>
+
+    <munit:test name="get-customer-by-id_returns_200_when_row_found"
+                description="Mocks SP_GET_CUSTOMER with one row and asserts the JSON shape">
+        <munit:behavior>
+            <munit-tools:mock-when processor="db:stored-procedure">
+                <munit-tools:with-attributes>
+                    <munit-tools:with-attribute whereValue="SP_GET_CUSTOMER" attributeName="doc:name" />
+                </munit-tools:with-attributes>
+                <munit-tools:then-return>
+                    <munit-tools:payload value="#[output application/java
+---
+{
+  p_cursor: [
+    {
+      ID: 1,
+      FIRST_NAME: 'Alice',
+      LAST_NAME:  'Anderson',
+      EMAIL:      'alice@example.com',
+      CREATED_AT: '2025-01-01T00:00:00Z'
+    }
+  ]
+}]" />
+                </munit-tools:then-return>
+            </munit-tools:mock-when>
+        </munit:behavior>
+
+        <munit:execution>
+            <munit:set-event>
+                <munit:attributes value="#[output application/java --- { uriParams: { id: '1' } }]" />
+            </munit:set-event>
+            <flow-ref name="get-customer-by-id" />
+        </munit:execution>
+
+        <munit:validation>
+            <munit-tools:assert-that expression="#[payload.firstName]"
+                                     is="#[MunitTools::equalTo('Alice')]" />
+            <munit-tools:assert-that expression="#[payload.email]"
+                                     is="#[MunitTools::equalTo('alice@example.com')]" />
+            <munit-tools:assert-that expression="#[vars.httpStatus default 200]"
+                                     is="#[MunitTools::equalTo(200)]" />
+        </munit:validation>
+    </munit:test>
+
+    <munit:test name="get-customer-by-id_returns_404_when_no_row"
+                description="Mocks SP_GET_CUSTOMER with empty cursor and asserts 404 with error body">
+        <munit:behavior>
+            <munit-tools:mock-when processor="db:stored-procedure">
+                <munit-tools:with-attributes>
+                    <munit-tools:with-attribute whereValue="SP_GET_CUSTOMER" attributeName="doc:name" />
+                </munit-tools:with-attributes>
+                <munit-tools:then-return>
+                    <munit-tools:payload value="#[output application/java --- { p_cursor: [] }]" />
+                </munit-tools:then-return>
+            </munit-tools:mock-when>
+        </munit:behavior>
+
+        <munit:execution>
+            <munit:set-event>
+                <munit:attributes value="#[output application/java --- { uriParams: { id: '999' } }]" />
+            </munit:set-event>
+            <flow-ref name="get-customer-by-id" />
+        </munit:execution>
+
+        <munit:validation>
+            <munit-tools:assert-that expression="#[vars.httpStatus as Number]"
+                                     is="#[MunitTools::equalTo(404)]" />
+            <munit-tools:assert-that expression="#[payload.error]"
+                                     is="#[MunitTools::equalTo('Customer not found')]" />
+        </munit:validation>
+    </munit:test>
+
+</mule>

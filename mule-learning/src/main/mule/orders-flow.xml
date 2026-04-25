@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mule xmlns="http://www.mulesoft.org/schema/mule/core"
+      xmlns:doc="http://www.mulesoft.org/schema/mule/documentation"
+      xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+      xmlns:http="http://www.mulesoft.org/schema/mule/http"
+      xmlns:db="http://www.mulesoft.org/schema/mule/db"
+      xsi:schemaLocation="
+        http://www.mulesoft.org/schema/mule/core http://www.mulesoft.org/schema/mule/core/current/mule.xsd
+        http://www.mulesoft.org/schema/mule/http http://www.mulesoft.org/schema/mule/http/current/mule-http.xsd
+        http://www.mulesoft.org/schema/mule/db http://www.mulesoft.org/schema/mule/db/current/mule-db.xsd">
+
+    <flow name="get-orders-by-customer" doc:name="GET /orders?customerId=...">
+        <http:listener config-ref="HTTP_Listener_config" path="/orders" allowedMethods="GET">
+            <http:response statusCode="#[vars.httpStatus default 200]" />
+            <http:error-response statusCode="#[vars.httpStatus default 500]" />
+        </http:listener>
+
+        <db:select doc:name="SELECT orders" config-ref="MySQL_Config">
+            <db:sql><![CDATA[SELECT id, customer_id, product, amount, created_at
+                               FROM orders
+                              WHERE customer_id = :customerId
+                           ORDER BY id]]></db:sql>
+            <db:input-parameters><![CDATA[#[{ 'customerId' : attributes.queryParams.customerId as Number }]]]></db:input-parameters>
+        </db:select>
+
+        <set-payload doc:name="Rows → JSON" mimeType="application/json" value="#[%dw 2.0
+output application/json
+---
+payload map ((o) -> {
+  id:         o.id,
+  customerId: o.customer_id,
+  product:    o.product,
+  amount:     o.amount,
+  createdAt:  o.created_at as String
+})]" />
+
+        <error-handler>
+            <on-error-propagate type="ANY">
+                <set-variable variableName="httpStatus" value="500" />
+                <set-payload mimeType="application/json" value='#[output application/json --- { error: error.description default "Internal error" }]' />
+            </on-error-propagate>
+        </error-handler>
+    </flow>
+
+</mule>

@@ -1,0 +1,31 @@
+# Node
+node_modules/
+npm-debug.log
+*.log
+.env
+.env.local
+
+# Maven / Mule
+target/
+.mule/
+*.jar
+.mvn/
+!/.mvn/wrapper
+
+# IDE
+.idea/
+.vscode/
+.project
+.classpath
+.settings/
+*.iml
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Pact output (generated, not hand-edited) — uncomment if you prefer to commit them
+# tests/pacts/*.json
+
+# Local tool state
+.claude/

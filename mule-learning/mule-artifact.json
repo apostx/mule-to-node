@@ -1,0 +1,11 @@
+{
+  "minMuleVersion": "4.4.0",
+  "configs": [
+    "global-configs.xml",
+    "customers-flow.xml",
+    "orders-flow.xml"
+  ],
+  "redeploymentEnabled": true,
+  "name": "mule-learning",
+  "requiredProduct": "MULE"
+}

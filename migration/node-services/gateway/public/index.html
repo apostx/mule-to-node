@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Mule ↔ Node Integration — Tester</title>
+<style>
+  :root { color-scheme: light dark; --bg:#0f1115; --fg:#e6e6e6; --mut:#888; --card:#181b22; --ok:#4ade80; --warn:#fbbf24; --err:#f87171; --mule:#00a1df; --node:#68a063; }
+  *,*::before,*::after { box-sizing: border-box; }
+  body { margin:0; font:14px system-ui,-apple-system,sans-serif; background:var(--bg); color:var(--fg); }
+  header { padding:16px 24px; border-bottom:1px solid #222; display:flex; align-items:baseline; gap:16px; }
+  header h1 { margin:0; font-size:18px; }
+  header .sub { color:var(--mut); font-size:13px; }
+  main { display:grid; grid-template-columns:1fr 1fr; gap:16px; padding:16px 24px; }
+  section { background:var(--card); border:1px solid #222; border-radius:8px; padding:16px; }
+  section h2 { margin:0 0 4px; font-size:15px; display:flex; align-items:center; gap:8px; }
+  .tag { font-size:11px; padding:2px 6px; border-radius:3px; font-weight:600; letter-spacing:.02em; }
+  .tag.mule { background:rgba(0,161,223,.15); color:var(--mule); }
+  .tag.node { background:rgba(104,160,99,.2); color:var(--node); }
+  section p.stack { margin:0 0 12px; color:var(--mut); font-size:12px; }
+  .row { display:flex; gap:8px; align-items:center; margin:6px 0; flex-wrap:wrap; }
+  label { color:var(--mut); min-width:80px; }
+  input { background:#11131a; color:var(--fg); border:1px solid #2a2e3a; border-radius:4px; padding:5px 8px; font:13px monospace; width:80px; }
+  button { background:#2563eb; color:white; border:0; border-radius:4px; padding:6px 12px; cursor:pointer; font-size:13px; }
+  button:hover { background:#1d4ed8; }
+  button.alt { background:#374151; }
+  button.alt:hover { background:#4b5563; }
+  .status { display:inline-block; padding:2px 6px; border-radius:3px; font-size:11px; font-weight:600; margin-left:6px; }
+  .status.ok { background:rgba(74,222,128,.15); color:var(--ok); }
+  .status.warn { background:rgba(251,191,36,.15); color:var(--warn); }
+  .status.err { background:rgba(248,113,113,.15); color:var(--err); }
+  pre { background:#0b0d12; border:1px solid #1f222a; border-radius:4px; padding:10px; margin:10px 0 0; max-height:260px; overflow:auto; font:12px/1.4 monospace; white-space:pre-wrap; word-break:break-word; }
+  .meta { color:var(--mut); font-size:11px; margin-top:4px; }
+  footer { padding:12px 24px; color:var(--mut); font-size:12px; border-top:1px solid #222; }
+  @media (max-width:900px) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Mule ↔ Node Integration — Tester</h1>
+  <span class="sub">Both projects, one UI</span>
+</header>
+<main>
+  <section data-card="learn-customers">
+    <h2><span class="tag mule">Project 1 · Mule</span> GET /customers/:id</h2>
+    <p class="stack">mule-learning · HTTP listener → Oracle DB connector → Stored proc <code>SP_GET_CUSTOMER</code> → DataWeave</p>
+    <div class="row">
+      <label>id</label><input type="number" value="1" id="lc-id" />
+      <button data-call="learn-customers">Call</button>
+      <span class="status" id="lc-status"></span>
+    </div>
+    <div class="meta" id="lc-meta"></div>
+    <pre id="lc-out">—</pre>
+  </section>
+
+  <section data-card="learn-orders">
+    <h2><span class="tag mule">Project 1 · Mule</span> GET /orders?customerId=</h2>
+    <p class="stack">mule-learning · HTTP listener → MySQL DB connector → parametrised SELECT → DataWeave</p>
+    <div class="row">
+      <label>customerId</label><input type="number" value="1" id="lo-id" />
+      <button data-call="learn-orders">Call</button>
+      <span class="status" id="lo-status"></span>
+    </div>
+    <div class="meta" id="lo-meta"></div>
+    <pre id="lo-out">—</pre>
+  </section>
+
+  <section data-card="mig-customers">
+    <h2><span class="tag mule">Project 2 · Legacy Mule</span> GET /customers/:id</h2>
+    <p class="stack">migration/mule-app · same stored-proc flow — not yet migrated (stored-proc-heavy services typically migrate last)</p>
+    <div class="row">
+      <label>id</label><input type="number" value="1" id="mc-id" />
+      <button data-call="mig-customers">Call</button>
+      <span class="status" id="mc-status"></span>
+    </div>
+    <div class="meta" id="mc-meta"></div>
+    <pre id="mc-out">—</pre>
+  </section>
+
+  <section data-card="mig-orders">
+    <h2><span class="tag node">Project 2 · Migrated Node</span> GET /orders?customerId=</h2>
+    <p class="stack">orders-service · Express + mysql2 pool · behaviour-preserving rewrite</p>
+    <div class="row">
+      <label>customerId</label><input type="number" value="1" id="mo-id" />
+      <button data-call="mig-orders">Call</button>
+      <button class="alt" data-call="mig-orders-post">POST seed</button>
+      <span class="status" id="mo-status"></span>
+    </div>
+    <div class="meta" id="mo-meta"></div>
+    <pre id="mo-out">—</pre>
+  </section>
+
+  <section data-card="gateway" style="grid-column:1/-1;">
+    <h2><span class="tag node">Project 2 · Gateway</span> GET /customers/:id/full <span class="status ok">aggregates Mule + Node</span></h2>
+    <p class="stack">gateway · <code>Promise.all</code> fan-out: legacy Mule customer + migrated Node orders · replaces a Mule Scatter-Gather</p>
+    <div class="row">
+      <label>id</label><input type="number" value="1" id="gw-id" />
+      <button data-call="gateway">Call /customers/:id/full</button>
+      <span class="status" id="gw-status"></span>
+    </div>
+    <div class="meta" id="gw-meta"></div>
+    <pre id="gw-out">—</pre>
+  </section>
+</main>
+<footer>
+  Gateway proxies each call to its backend (same-origin, no CORS). See each project's README for the full stack breakdown.
+</footer>
+<script>
+const endpoints = {
+  'learn-customers':   (id) => ({ url: `/api/mule-learning/customers/${id}`, prefix: 'lc' }),
+  'learn-orders':      (id) => ({ url: `/api/mule-learning/orders?customerId=${id}`, prefix: 'lo' }),
+  'mig-customers':     (id) => ({ url: `/api/migration-mule/customers/${id}`, prefix: 'mc' }),
+  'mig-orders':        (id) => ({ url: `/api/orders-svc/orders?customerId=${id}`, prefix: 'mo' }),
+  'mig-orders-post':   (id) => ({ url: `/api/orders-svc/orders`, prefix: 'mo', method: 'POST', body: { customerId: Number(id), product: 'demo widget', amount: 9.99 } }),
+  'gateway':           (id) => ({ url: `/api/full/${id}`, prefix: 'gw' }),
+};
+
+function readId(call) {
+  const m = { 'learn-customers':'lc-id','learn-orders':'lo-id','mig-customers':'mc-id','mig-orders':'mo-id','mig-orders-post':'mo-id','gateway':'gw-id' };
+  return document.getElementById(m[call]).value;
+}
+
+async function fire(call) {
+  const id = readId(call);
+  const { url, prefix, method='GET', body } = endpoints[call](id);
+  const $status = document.getElementById(`${prefix}-status`);
+  const $out = document.getElementById(`${prefix}-out`);
+  const $meta = document.getElementById(`${prefix}-meta`);
+  $status.className = 'status warn'; $status.textContent = '...';
+  $out.textContent = '—';
+  const t0 = performance.now();
+  try {
+    const res = await fetch(url, { method, headers: body ? { 'content-type':'application/json' } : {}, body: body ? JSON.stringify(body) : undefined });
+    const text = await res.text();
+    const ms = Math.round(performance.now() - t0);
+    let body_out = text;
+    try { body_out = JSON.stringify(JSON.parse(text), null, 2); } catch {}
+    $out.textContent = body_out || '(empty)';
+    $meta.textContent = `${method} ${url} · ${res.status} · ${ms}ms`;
+    $status.className = 'status ' + (res.ok ? 'ok' : 'err');
+    $status.textContent = res.status;
+  } catch (err) {
+    $status.className = 'status err'; $status.textContent = 'ERR';
+    $out.textContent = err.message;
+  }
+}
+
+document.querySelectorAll('button[data-call]').forEach(b => {
+  b.addEventListener('click', () => fire(b.dataset.call));
+});
+</script>
+</body>
+</html>

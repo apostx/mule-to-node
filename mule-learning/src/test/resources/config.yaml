@@ -1,0 +1,18 @@
+# MUnit overrides — values don't matter (DB connector is mocked in tests)
+# but the placeholders must resolve so the app can be parsed/loaded.
+http:
+  port: "0"
+
+oracle:
+  host: "test"
+  port: "1521"
+  service: "test"
+  user: "test"
+  password: "test"
+
+mysql:
+  host: "test"
+  port: "3306"
+  db: "test"
+  user: "test"
+  password: "test"

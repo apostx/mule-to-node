@@ -1,0 +1,9 @@
+http:
+  port: "0"
+
+oracle:
+  host: "test"
+  port: "1521"
+  service: "test"
+  user: "test"
+  password: "test"

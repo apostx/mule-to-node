@@ -1,0 +1,54 @@
+services:
+  mule-app:
+    build: ./migration/mule-app
+    container_name: migration-mule-app
+    ports:
+      - "8091:8091"
+    depends_on:
+      oracle:
+        condition: service_healthy
+    environment:
+      ORACLE_HOST: oracle
+      ORACLE_PORT: "1521"
+      ORACLE_SERVICE: XEPDB1
+      ORACLE_USER: appuser
+      ORACLE_PASSWORD: apppass
+    profiles: ["migration", "all"]
+    networks:
+      - integration-net
+
+  orders-service:
+    build: ./migration/node-services/orders-service
+    container_name: migration-orders-service
+    ports:
+      - "3002:3002"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      PORT: "3002"
+      MYSQL_HOST: mysql
+      MYSQL_PORT: "3306"
+      MYSQL_DB: orders_db
+      MYSQL_USER: appuser
+      MYSQL_PASSWORD: apppass
+    profiles: ["migration", "all"]
+    networks:
+      - integration-net
+
+  gateway:
+    build: ./migration/node-services/gateway
+    container_name: migration-gateway
+    ports:
+      - "3000:3000"
+    depends_on:
+      - mule-app
+      - orders-service
+    environment:
+      PORT: "3000"
+      CUSTOMERS_URL: http://mule-app:8091
+      ORDERS_URL: http://orders-service:3002
+      MULE_LEARNING_URL: http://mule-learning:8081
+    profiles: ["migration", "all"]
+    networks:
+      - integration-net

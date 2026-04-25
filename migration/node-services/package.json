@@ -1,0 +1,26 @@
+{
+  "name": "migration-node-services",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Node.js half of the hybrid migration — orders-service (migrated from Mule) + gateway (new)",
+  "workspaces": [
+    "orders-service",
+    "gateway"
+  ],
+  "scripts": {
+    "test": "jest --selectProjects unit",
+    "test:integration": "jest --selectProjects integration --runInBand",
+    "test:pact:consumer": "jest --selectProjects contract-consumer --runInBand",
+    "test:pact:provider": "jest --selectProjects contract-provider --runInBand",
+    "start:orders": "npm run start -w orders-service",
+    "start:gateway": "npm run start -w gateway"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0",
+    "supertest": "^6.3.4",
+    "@pact-foundation/pact": "^12.5.0",
+    "@testcontainers/mysql": "^10.13.0",
+    "testcontainers": "^10.13.0",
+    "nock": "^13.5.5"
+  }
+}
