@@ -18,6 +18,8 @@ jobs:
           cache: 'npm'
           cache-dependency-path: migration/node-services/package-lock.json
       - run: npm ci --prefix migration/node-services
+      - name: Lint
+        run: npm run lint --prefix migration/node-services
       - run: npm run build --prefix migration/node-services
       - name: Unit tests
         run: npm run test --prefix migration/node-services

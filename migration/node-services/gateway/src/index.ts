@@ -1,10 +1,14 @@
 import express, { Request, Response, NextFunction, RequestHandler, ErrorRequestHandler } from 'express';
 import path from 'path';
+import fs from 'fs';
 import axios from 'axios';
 import pino from 'pino';
 import pinoHttp from 'pino-http';
 import { v4 as uuid } from 'uuid';
 import client from 'prom-client';
+import swaggerUi from 'swagger-ui-express';
+import YAML from 'yaml';
+import { login, requireJwt, AuthedRequest } from './auth';
 
 const logger = pino({ level: process.env.LOG_LEVEL || 'info' });
 
@@ -97,6 +101,33 @@ export function createApp(opts: CreateAppOptions = {}) {
     } catch (err) {
       next(err);
     }
+  });
+
+  // --- API documentation ---
+  const openapiPath = path.resolve(__dirname, '..', 'openapi.yaml');
+  const openapiText = fs.readFileSync(openapiPath, 'utf8');
+  const openapiSpec = YAML.parse(openapiText) as Record<string, unknown>;
+  app.get('/openapi.yaml', (_req, res) => {
+    res.type('application/yaml').send(openapiText);
+  });
+  app.get('/openapi.json', (_req, res) => {
+    res.json(openapiSpec);
+  });
+  app.use('/docs', swaggerUi.serve, swaggerUi.setup(openapiSpec));
+
+  // --- Auth (demo) ---
+  app.post('/auth/login', (req, res) => {
+    const { username, password } = (req.body || {}) as { username?: string; password?: string };
+    if (!username || !password) {
+      return res.status(400).json({ error: 'username and password required' });
+    }
+    const token = login(username, password);
+    if (!token) return res.status(401).json({ error: 'invalid credentials' });
+    res.json({ token, expiresIn: process.env.JWT_TTL || '15m' });
+  });
+
+  app.get('/admin/whoami', requireJwt, (req: AuthedRequest, res) => {
+    res.json({ user: req.user });
   });
 
   async function fetchFull(id: string, req: Request) {

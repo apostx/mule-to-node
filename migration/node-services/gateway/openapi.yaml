@@ -1,0 +1,177 @@
+openapi: 3.0.3
+info:
+  title: Integration Gateway API
+  version: 1.0.0
+  description: |
+    Aggregation gateway for the Mule ↔ Node.js integration sample.
+
+    - **Public routes** — `/customers/:id/full`, `/health`, `/metrics`, the
+      `/api/*` proxy paths (used by the browser-based tester UI), and
+      `POST /auth/login`.
+    - **Private routes** — anything under `/admin/*` requires a Bearer JWT
+      issued by `POST /auth/login`.
+
+servers:
+  - url: http://localhost:3000
+    description: Local docker compose
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Customer:
+      type: object
+      properties:
+        id: { type: integer, example: 1 }
+        firstName: { type: string, example: Alice }
+        lastName: { type: string, example: Anderson }
+        email: { type: string, example: alice@example.com }
+        createdAt: { type: string, example: '2026-04-21T02:25:10' }
+    Order:
+      type: object
+      properties:
+        id: { type: integer, example: 101 }
+        customerId: { type: integer, example: 1 }
+        product: { type: string, example: Laptop }
+        amount: { type: number, example: 1299.99 }
+        createdAt: { type: string, example: '2026-04-19T22:00:51.000Z' }
+    Aggregate:
+      type: object
+      properties:
+        customer:
+          $ref: '#/components/schemas/Customer'
+        orders:
+          type: array
+          items:
+            $ref: '#/components/schemas/Order'
+    Error:
+      type: object
+      properties:
+        error: { type: string }
+        detail: { type: string }
+    LoginRequest:
+      type: object
+      required: [username, password]
+      properties:
+        username: { type: string, example: admin }
+        password: { type: string, example: admin }
+    LoginResponse:
+      type: object
+      properties:
+        token: { type: string, description: JWT bearer token }
+        expiresIn: { type: string, example: 15m }
+
+paths:
+  /health:
+    get:
+      tags: [meta]
+      summary: Liveness probe
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status: { type: string, example: ok }
+
+  /metrics:
+    get:
+      tags: [meta]
+      summary: Prometheus exposition
+      description: Returns Prometheus metrics in text/plain.
+      responses:
+        '200':
+          description: Prometheus metrics
+          content:
+            text/plain: {}
+
+  /customers/{id}/full:
+    get:
+      tags: [aggregate]
+      summary: Customer + orders aggregate
+      description: |
+        Fan-out: calls the (still-Mule) customers service and the (migrated
+        Node) orders-service in parallel via `Promise.all`, returns the
+        combined payload. Replaces what was originally a Mule
+        Scatter-Gather flow.
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: integer }
+      responses:
+        '200':
+          description: Customer + their orders
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Aggregate'
+        '404':
+          description: Customer not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: Upstream failure
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /auth/login:
+    post:
+      tags: [auth]
+      summary: Issue a JWT (demo)
+      description: |
+        Returns a short-lived JWT for the protected `/admin/*` routes.
+        Demo credentials are `admin`/`admin` (override via `DEMO_USER` /
+        `DEMO_PASS` env vars). In production this would be replaced by an
+        external IdP (e.g. Azure AD).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Token issued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '401':
+          description: Bad credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /admin/whoami:
+    get:
+      tags: [admin]
+      summary: Echo the authenticated principal (private)
+      description: 'Demonstrates JWT-protected access. Pass the token from /auth/login as `Authorization: Bearer <token>`.'
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Principal info
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  user: { type: object }
+        '401':
+          description: Missing or invalid token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'

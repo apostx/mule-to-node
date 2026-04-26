@@ -8,6 +8,8 @@ RUN npm install \
        typescript@5.5.4 \
        @types/node@20.11.30 \
        @types/express@4.17.21 \
+       @types/jsonwebtoken@9.0.7 \
+       @types/swagger-ui-express@4.1.6 \
        @types/uuid@10.0.0
 COPY src ./src
 RUN npx tsc
@@ -19,6 +21,7 @@ COPY package.json ./
 RUN npm install --omit=dev
 COPY --from=build /app/dist ./dist
 COPY public ./public
+COPY openapi.yaml ./openapi.yaml
 
 ENV PORT=3000
 EXPOSE 3000
