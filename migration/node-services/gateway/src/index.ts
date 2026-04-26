@@ -1,0 +1,196 @@
+import express, { Request, Response, NextFunction, RequestHandler, ErrorRequestHandler } from 'express';
+import path from 'path';
+import axios from 'axios';
+import pino from 'pino';
+import pinoHttp from 'pino-http';
+import { v4 as uuid } from 'uuid';
+import client from 'prom-client';
+
+const logger = pino({ level: process.env.LOG_LEVEL || 'info' });
+
+const register = new client.Registry();
+client.collectDefaultMetrics({ register });
+
+const httpRequestsTotal = new client.Counter({
+  name: 'http_requests_total',
+  help: 'Total HTTP requests, labeled by method, route, status',
+  labelNames: ['method', 'route', 'status'],
+  registers: [register],
+});
+
+const httpRequestDuration = new client.Histogram({
+  name: 'http_request_duration_seconds',
+  help: 'HTTP request duration, labeled by method, route, status',
+  labelNames: ['method', 'route', 'status'],
+  buckets: [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2, 5],
+  registers: [register],
+});
+
+const upstreamRequests = new client.Counter({
+  name: 'gateway_upstream_requests_total',
+  help: 'Outbound calls from the gateway to upstream services',
+  labelNames: ['target', 'status'],
+  registers: [register],
+});
+
+interface CreateAppOptions {
+  customersUrl?: string;
+  ordersUrl?: string;
+  muleLearningUrl?: string;
+  timeoutMs?: number;
+}
+
+const requestIdMiddleware: RequestHandler = (req, res, next) => {
+  const incoming = req.headers['x-request-id'];
+  const id = (Array.isArray(incoming) ? incoming[0] : incoming) || uuid();
+  res.setHeader('x-request-id', id);
+  (req as { id?: string }).id = id;
+  next();
+};
+
+const metricsMiddleware: RequestHandler = (req, res, next) => {
+  const end = httpRequestDuration.startTimer();
+  res.on('finish', () => {
+    const route = req.route?.path || req.path;
+    const labels = {
+      method: req.method,
+      route,
+      status: String(res.statusCode),
+    };
+    httpRequestsTotal.inc(labels);
+    end(labels);
+  });
+  next();
+};
+
+function withRequestId(req: Request) {
+  const id = (req as { id?: string }).id;
+  return id ? { 'x-request-id': id } : undefined;
+}
+
+export function createApp(opts: CreateAppOptions = {}) {
+  const customersUrl =
+    opts.customersUrl || process.env.CUSTOMERS_URL || 'http://localhost:8091';
+  const ordersUrl =
+    opts.ordersUrl || process.env.ORDERS_URL || 'http://localhost:3002';
+  const muleLearningUrl =
+    opts.muleLearningUrl || process.env.MULE_LEARNING_URL || 'http://localhost:8081';
+  const timeoutMs = Number(opts.timeoutMs || process.env.TIMEOUT_MS || 5000);
+
+  const http = axios.create({ timeout: timeoutMs });
+
+  const app = express();
+
+  app.use(requestIdMiddleware);
+  app.use(express.json());
+  app.use(pinoHttp({ logger }));
+  app.use(metricsMiddleware);
+
+  app.get('/health', (_req, res) => {
+    res.json({ status: 'ok' });
+  });
+
+  app.get('/metrics', async (_req, res, next) => {
+    try {
+      res.set('Content-Type', register.contentType);
+      res.send(await register.metrics());
+    } catch (err) {
+      next(err);
+    }
+  });
+
+  async function fetchFull(id: string, req: Request) {
+    const headers = withRequestId(req);
+    const [customer, orders] = await Promise.all([
+      http
+        .get(`${customersUrl}/customers/${encodeURIComponent(id)}`, { headers })
+        .then((r) => {
+          upstreamRequests.inc({ target: 'customers', status: String(r.status) });
+          return r.data;
+        })
+        .catch((err) => {
+          const status = err.response?.status;
+          upstreamRequests.inc({ target: 'customers', status: String(status ?? 'error') });
+          if (status === 404) return null;
+          throw err;
+        }),
+      http
+        .get(`${ordersUrl}/orders`, { params: { customerId: id }, headers })
+        .then((r) => {
+          upstreamRequests.inc({ target: 'orders', status: String(r.status) });
+          return r.data;
+        })
+        .catch((err) => {
+          upstreamRequests.inc({ target: 'orders', status: String(err.response?.status ?? 'error') });
+          throw err;
+        }),
+    ]);
+    return { customer, orders };
+  }
+
+  const fullHandler: RequestHandler = async (req, res, next) => {
+    try {
+      const { customer, orders } = await fetchFull(req.params.id, req);
+      if (customer == null) {
+        return res.status(404).json({ error: 'Customer not found', id: req.params.id });
+      }
+      res.json({ customer, orders });
+    } catch (err) {
+      next(err);
+    }
+  };
+
+  app.get('/customers/:id/full', fullHandler);
+  app.get('/api/full/:id', fullHandler);
+
+  const proxyTargets: Record<string, string> = {
+    'mule-learning': muleLearningUrl,
+    'migration-mule': customersUrl,
+    'orders-svc': ordersUrl,
+  };
+
+  async function proxy(target: string, req: Request, res: Response, next: NextFunction) {
+    try {
+      const base = proxyTargets[target];
+      if (!base) return res.status(404).json({ error: 'unknown proxy target', target });
+      const suffix = req.originalUrl.replace(new RegExp(`^/api/${target}`), '') || '/';
+      const upstream = await http({
+        method: req.method,
+        url: `${base}${suffix}`,
+        data: req.method === 'GET' || req.method === 'HEAD' ? undefined : req.body,
+        headers: withRequestId(req),
+        validateStatus: () => true,
+      });
+      upstreamRequests.inc({ target, status: String(upstream.status) });
+      const ct = upstream.headers['content-type'];
+      const contentType = (Array.isArray(ct) ? ct[0] : ct) || 'application/json';
+      res.status(upstream.status).set('content-type', String(contentType)).send(upstream.data);
+    } catch (err) {
+      upstreamRequests.inc({ target, status: 'error' });
+      next(err);
+    }
+  }
+
+  app.all('/api/mule-learning/*', (req, res, next) => proxy('mule-learning', req, res, next));
+  app.all('/api/migration-mule/*', (req, res, next) => proxy('migration-mule', req, res, next));
+  app.all('/api/orders-svc/*', (req, res, next) => proxy('orders-svc', req, res, next));
+
+  app.use(express.static(path.join(__dirname, '..', 'public')));
+
+  const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
+    const log = (req as { log?: pino.Logger }).log;
+    if (log) log.error({ err: { message: (err as Error).message } }, 'gateway request failed');
+    res.status(502).json({
+      error: 'upstream failure',
+      detail: (err as Error).message,
+    });
+  };
+  app.use(errorHandler);
+
+  return app;
+}
+
+if (require.main === module) {
+  const port = Number(process.env.PORT || 3000);
+  createApp().listen(port, () => logger.info({ port }, 'gateway listening'));
+}

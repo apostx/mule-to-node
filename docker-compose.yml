@@ -66,9 +66,40 @@ services:
     networks:
       - integration-net
 
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    container_name: integration-prometheus
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    profiles: ["observability", "all"]
+    networks:
+      - integration-net
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    container_name: integration-grafana
+    ports:
+      - "3001:3000"
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - grafana-data:/var/lib/grafana
+    depends_on:
+      - prometheus
+    profiles: ["observability", "all"]
+    networks:
+      - integration-net
+
 volumes:
   oracle-data:
   mysql-data:
+  grafana-data:
 
 networks:
   integration-net:

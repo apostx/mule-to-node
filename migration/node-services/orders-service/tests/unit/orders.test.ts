@@ -1,4 +1,4 @@
-const request = require('supertest');
+import request from 'supertest';
 
 jest.mock('../../src/db/mysql', () => {
   const execute = jest.fn();
@@ -11,9 +11,10 @@ jest.mock('../../src/db/mysql', () => {
   };
 });
 
-const mysql = require('../../src/db/mysql');
-const { createApp } = require('../../src/index');
+import * as mysql from '../../src/db/mysql';
+import { createApp } from '../../src/index';
 
+const mockedExecute = (mysql as unknown as { __execute: jest.Mock }).__execute;
 const app = createApp();
 
 describe('GET /orders', () => {
@@ -26,7 +27,7 @@ describe('GET /orders', () => {
   });
 
   it('maps snake_case rows to camelCase DTOs', async () => {
-    mysql.__execute.mockResolvedValue([
+    mockedExecute.mockResolvedValue([
       [
         {
           id: 101,
@@ -51,14 +52,14 @@ describe('GET /orders', () => {
         createdAt: '2025-01-10T00:00:00.000Z',
       },
     ]);
-    expect(mysql.__execute).toHaveBeenCalledWith(
+    expect(mockedExecute).toHaveBeenCalledWith(
       expect.stringContaining('FROM orders'),
       [1],
     );
   });
 
   it('returns 500 with JSON error body when the pool throws', async () => {
-    mysql.__execute.mockRejectedValue(new Error('connection lost'));
+    mockedExecute.mockRejectedValue(new Error('connection lost'));
     const res = await request(app).get('/orders?customerId=1');
     expect(res.status).toBe(500);
     expect(res.body).toEqual({ error: 'connection lost' });
@@ -69,7 +70,7 @@ describe('POST /orders', () => {
   afterEach(() => jest.clearAllMocks());
 
   it('returns 201 with new id on success', async () => {
-    mysql.__execute.mockResolvedValue([{ insertId: 501 }, []]);
+    mockedExecute.mockResolvedValue([{ insertId: 501 }, []]);
     const res = await request(app)
       .post('/orders')
       .send({ customerId: 1, product: 'Keyboard', amount: 89 });

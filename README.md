@@ -1,6 +1,6 @@
 # Mule ↔ Node.js Integration Sample
 
-Two parallel sample projects showing how a typical integration is built in **MuleSoft**, how the same logic looks in **Node.js / Express**, and how a realistic **hybrid mid-migration** system works (some flows still in Mule, others already moved to Node — with a Node gateway tying them together). Backed by **Oracle (with stored procedures)** and **MySQL**.
+Two parallel sample projects showing how a typical integration is built in **MuleSoft**, how the same logic looks in **Node.js / Express (TypeScript)**, and how a realistic **hybrid mid-migration** system works (some flows still in Mule, others already moved to Node — with a Node gateway tying them together). Backed by **Oracle (with stored procedures)** and **MySQL**, instrumented with **Prometheus + Grafana**.
 
 ## Projects
 
@@ -32,7 +32,14 @@ docker compose -f docker-compose.yml -f migration/docker-compose.override.yml \
 curl http://localhost:8091/customers/1           # legacy Mule
 curl "http://localhost:3002/orders?customerId=1" # migrated Node
 curl http://localhost:3000/customers/1/full      # Node gateway — aggregates both
+
+# 4. Optional — observability (Prometheus + Grafana)
+docker compose --profile observability up -d
+# http://localhost:9090  → Prometheus (targets: gateway:3000, orders-service:3002)
+# http://localhost:3001  → Grafana (anonymous Viewer; dashboard: "Node Services Overview")
 ```
+
+> `npm start` brings up everything (databases + both Mule apps + both Node services + observability) in one go.
 
 ## Mule ↔ Node.js concept mapping
 
@@ -67,7 +74,9 @@ Mirrors an enterprise migration's safety net. All commands run from the repo roo
 | E2E smoke | `npm run test:e2e` | Jest + axios | Does the whole stack work end-to-end? | **Yes** (`npm start`) |
 | Run all | `npm test` | (chained) | Everything (~13 min — MUnit dominates) | **Yes** |
 
-**Verified — last run:** unit 9/9 ✓ · integration 3/3 ✓ · pact-consumer 2/2 ✓ · pact-provider 1/1 ✓ · parity 4/4 ✓ · e2e 9/9 ✓ · munit 6/6 ✓.
+**Verified — last run:** unit 10/10 ✓ · integration 3/3 ✓ · pact-consumer 2/2 ✓ · pact-provider 1/1 ✓ · parity 4/4 ✓ · e2e 9/9 ✓ · munit 6/6 ✓ (35 tests total).
+
+The same suite runs in CI on every push / PR — see [.github/workflows/ci.yml](.github/workflows/ci.yml).
 
 > **MUnit note:** the `test:munit` script wraps `mvn test` inside a Maven Docker container so you don't need Maven on the host. First run is ~11 min (downloads Mule runtime + plugin deps); subsequent runs are ~3 min thanks to the mounted `~/.m2` cache.
 
@@ -75,17 +84,32 @@ Mirrors an enterprise migration's safety net. All commands run from the repo roo
 
 The gateway is a consumer of both `customers` (still Mule) and `orders` (already Node). We publish a Pact contract from the gateway's perspective. Today, the **Mule** customers service satisfies that contract. When we eventually migrate customers to Node, the **new Node provider must satisfy the same Pact** — no more, no less. The contract *is* the migration specification. Downstream consumers never break.
 
+## Observability
+
+Both Node services expose:
+
+- `/health` — liveness probe (`{ "status": "ok" }`)
+- `/metrics` — Prometheus exposition format (default Node.js metrics + `http_requests_total`, `http_request_duration_seconds`, plus `gateway_upstream_requests_total` on the gateway)
+- **`x-request-id` header** — generated if missing, echoed on the response, and propagated by the gateway to each upstream call (visible in pino logs as `req.id`)
+
+Bring the observability stack up with `docker compose --profile observability up -d` (or just `npm start`):
+
+- **Prometheus** at http://localhost:9090 — targets both Node services every 5s
+- **Grafana** at http://localhost:3001 — anonymous Viewer access; pre-provisioned dashboard "Node Services Overview" (request rate, p50/p95 latency, status-code mix, gateway → upstream call breakdown)
+
 ## Layout
 
 ```
 .
-├── docker-compose.yml             # Oracle XE + MySQL + mule-learning
+├── docker-compose.yml             # Oracle XE + MySQL + mule-learning + Prometheus + Grafana
+├── .github/workflows/ci.yml       # GitHub Actions: unit + pact + integration + e2e + parity
 ├── db/                            # init SQL for both DBs
+├── observability/                 # prometheus.yml + Grafana provisioning + dashboard JSON
 ├── mule-learning/                 # Project 1 — pure Mule
 ├── migration/                     # Project 2 — hybrid
 │   ├── docker-compose.override.yml
 │   ├── mule-app/                  # legacy Mule customers
-│   └── node-services/             # migrated orders + gateway (npm workspaces)
+│   └── node-services/             # migrated orders + gateway (TypeScript, npm workspaces)
 └── tests/
     ├── parity/                    # Mule vs Node shadow diff
     ├── e2e/                       # full-stack smoke test

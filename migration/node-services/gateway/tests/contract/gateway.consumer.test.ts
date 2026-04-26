@@ -1,6 +1,6 @@
-const path = require('path');
-const { PactV3, MatchersV3 } = require('@pact-foundation/pact');
-const axios = require('axios');
+import path from 'path';
+import { PactV3, MatchersV3 } from '@pact-foundation/pact';
+import axios from 'axios';
 
 const { eachLike, integer, string, decimal } = MatchersV3;
 

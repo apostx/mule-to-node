@@ -1,8 +1,16 @@
-const mysql = require('mysql2/promise');
+import mysql, { Pool } from 'mysql2/promise';
 
-let pool;
+export interface MysqlConfig {
+  host: string;
+  port: number;
+  user: string;
+  password: string;
+  database: string;
+}
 
-function createPool(config) {
+let pool: Pool | undefined;
+
+export function createPool(config: MysqlConfig): Pool {
   return mysql.createPool({
     host: config.host,
     port: config.port,
@@ -14,7 +22,7 @@ function createPool(config) {
   });
 }
 
-function getPool() {
+export function getPool(): Pool {
   if (!pool) {
     pool = createPool({
       host: process.env.MYSQL_HOST || 'localhost',
@@ -27,12 +35,10 @@ function getPool() {
   return pool;
 }
 
-function setPool(p) {
+export function setPool(p: Pool): void {
   pool = p;
 }
 
-function resetPool() {
+export function resetPool(): void {
   pool = undefined;
 }
-
-module.exports = { getPool, setPool, resetPool, createPool };

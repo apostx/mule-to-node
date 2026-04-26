@@ -1,15 +1,16 @@
-const path = require('path');
-const request = require('supertest');
-const { MySqlContainer } = require('@testcontainers/mysql');
+import path from 'path';
+import request from 'supertest';
+import { MySqlContainer, StartedMySqlContainer } from '@testcontainers/mysql';
+import { Express } from 'express';
 
-const { createApp } = require('../../src/index');
-const db = require('../../src/db/mysql');
+import { createApp } from '../../src/index';
+import * as db from '../../src/db/mysql';
 
 jest.setTimeout(120000);
 
 describe('orders-service integration (real MySQL via testcontainers)', () => {
-  let container;
-  let app;
+  let container: StartedMySqlContainer;
+  let app: Express;
 
   beforeAll(async () => {
     const schemaPath = path.resolve(
@@ -73,6 +74,6 @@ describe('orders-service integration (real MySQL via testcontainers)', () => {
     expect(create.body.id).toBeGreaterThan(0);
 
     const list = await request(app).get('/orders?customerId=2');
-    expect(list.body.some((o) => o.product === 'Headset')).toBe(true);
+    expect(list.body.some((o: { product: string }) => o.product === 'Headset')).toBe(true);
   });
 });
