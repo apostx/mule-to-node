@@ -41,6 +41,11 @@ docker compose --profile observability up -d
 
 > `npm start` brings up everything (databases + both Mule apps + both Node services + observability) in one go.
 
+## Migration documentation
+
+- **[MIGRATION_MAP.md](MIGRATION_MAP.md)** — file-level ledger: what was migrated, what's still in Mule, what's new in Node. Includes a side-by-side of the one fully-migrated flow.
+- **[MULE_VS_NODE.md](MULE_VS_NODE.md)** — concept-level reference (Mule construct → Node equivalent), 14 layers.
+
 ## Mule ↔ Node.js concept mapping
 
 Quick reference for the equivalents:
