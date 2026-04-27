@@ -11,9 +11,10 @@ import client from 'prom-client';
 import swaggerUi from 'swagger-ui-express';
 import YAML from 'yaml';
 import { login, requireJwt, AuthedRequest } from './auth';
+import { config } from './config';
 
 const logger = pino({
-  level: process.env.LOG_LEVEL || 'info',
+  level: config.LOG_LEVEL,
   redact: {
     paths: [
       'req.headers.authorization',
@@ -91,13 +92,10 @@ function withRequestId(req: Request) {
 }
 
 export function createApp(opts: CreateAppOptions = {}) {
-  const customersUrl =
-    opts.customersUrl || process.env.CUSTOMERS_URL || 'http://localhost:8091';
-  const ordersUrl =
-    opts.ordersUrl || process.env.ORDERS_URL || 'http://localhost:3002';
-  const muleLearningUrl =
-    opts.muleLearningUrl || process.env.MULE_LEARNING_URL || 'http://localhost:8081';
-  const timeoutMs = Number(opts.timeoutMs || process.env.TIMEOUT_MS || 5000);
+  const customersUrl = opts.customersUrl || config.CUSTOMERS_URL;
+  const ordersUrl = opts.ordersUrl || config.ORDERS_URL;
+  const muleLearningUrl = opts.muleLearningUrl || config.MULE_LEARNING_URL;
+  const timeoutMs = opts.timeoutMs || config.TIMEOUT_MS;
 
   const http = axios.create({ timeout: timeoutMs });
 
@@ -154,7 +152,7 @@ export function createApp(opts: CreateAppOptions = {}) {
     }
     const token = login(username, password);
     if (!token) return res.status(401).json({ error: 'invalid credentials' });
-    res.json({ token, expiresIn: process.env.JWT_TTL || '15m' });
+    res.json({ token, expiresIn: config.JWT_TTL });
   });
 
   app.get('/admin/whoami', requireJwt, (req: AuthedRequest, res) => {
@@ -253,7 +251,7 @@ export function createApp(opts: CreateAppOptions = {}) {
 }
 
 if (require.main === module) {
-  const port = Number(process.env.PORT || 3000);
+  const port = config.PORT;
   const server = createApp().listen(port, () => logger.info({ port }, 'gateway listening'));
 
   const shutdown = (signal: string) => {

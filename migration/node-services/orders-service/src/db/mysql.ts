@@ -1,6 +1,7 @@
 import mysql, { Pool } from 'mysql2/promise';
+import { config } from '../config';
 
-export interface MysqlConfig {
+export interface MysqlConnectionInfo {
   host: string;
   port: number;
   user: string;
@@ -10,13 +11,13 @@ export interface MysqlConfig {
 
 let pool: Pool | undefined;
 
-export function createPool(config: MysqlConfig): Pool {
+export function createPool(conn: MysqlConnectionInfo): Pool {
   return mysql.createPool({
-    host: config.host,
-    port: config.port,
-    user: config.user,
-    password: config.password,
-    database: config.database,
+    host: conn.host,
+    port: conn.port,
+    user: conn.user,
+    password: conn.password,
+    database: conn.database,
     waitForConnections: true,
     connectionLimit: 10,
   });
@@ -25,11 +26,11 @@ export function createPool(config: MysqlConfig): Pool {
 export function getPool(): Pool {
   if (!pool) {
     pool = createPool({
-      host: process.env.MYSQL_HOST || 'localhost',
-      port: Number(process.env.MYSQL_PORT || 3306),
-      user: process.env.MYSQL_USER || 'appuser',
-      password: process.env.MYSQL_PASSWORD || 'apppass',
-      database: process.env.MYSQL_DB || 'orders_db',
+      host: config.MYSQL_HOST,
+      port: config.MYSQL_PORT,
+      user: config.MYSQL_USER,
+      password: config.MYSQL_PASSWORD,
+      database: config.MYSQL_DB,
     });
   }
   return pool;

@@ -6,9 +6,10 @@ import { v4 as uuid } from 'uuid';
 import client from 'prom-client';
 import ordersRouter from './routes/orders';
 import { getPool } from './db/mysql';
+import { config } from './config';
 
 const logger = pino({
-  level: process.env.LOG_LEVEL || 'info',
+  level: config.LOG_LEVEL,
   redact: {
     paths: [
       'req.headers.authorization',
@@ -103,7 +104,7 @@ export function createApp() {
 }
 
 if (require.main === module) {
-  const port = Number(process.env.PORT || 3002);
+  const port = config.PORT;
   const server = createApp().listen(port, () => logger.info({ port }, 'orders-service listening'));
 
   const shutdown = (signal: string) => {
