@@ -1,23 +1,34 @@
-const path = require('path');
-const { Verifier } = require('@pact-foundation/pact');
+import path from 'path';
+import { AddressInfo } from 'net';
+import { Server } from 'http';
+import { Verifier } from '@pact-foundation/pact';
 
-const { createApp } = require('../../src/index');
-const db = require('../../src/db/mysql');
+import { createApp } from '../../src/index';
+import * as db from '../../src/db/mysql';
 
 jest.setTimeout(120000);
 
+interface OrderRow {
+  id: number;
+  customer_id: number;
+  product: string;
+  amount: string;
+  created_at: Date;
+}
+
 describe('orders-service Pact provider verification', () => {
-  let server;
-  let providerBaseUrl;
-  const mockState = { ordersByCustomer: {}, nextInsertId: 999 };
+  let server: Server;
+  let providerBaseUrl: string;
+  const mockState: {
+    ordersByCustomer: Record<number, OrderRow[]>;
+    nextInsertId: number;
+  } = { ordersByCustomer: {}, nextInsertId: 999 };
 
   beforeAll((done) => {
-    // Stub the DB pool — Pact verifies that the provider SATISFIES the
-    // contract. The DB is an implementation detail; stateHandlers below
-    // shape the in-memory data that drives the assertions.
-    const execute = jest.fn(async (sql, params) => {
+    const execute = jest.fn(async (sql: string, params: unknown[]) => {
       if (/FROM orders/i.test(sql)) {
-        const rows = mockState.ordersByCustomer[params[0]] || [];
+        const key = params[0] as number;
+        const rows = mockState.ordersByCustomer[key] || [];
         return [rows, []];
       }
       if (/INSERT INTO orders/i.test(sql)) {
@@ -25,11 +36,12 @@ describe('orders-service Pact provider verification', () => {
       }
       return [[], []];
     });
-    db.setPool({ execute, end: async () => {} });
+    db.setPool({ execute, end: async () => {} } as unknown as ReturnType<typeof db.getPool>);
 
     const app = createApp();
     server = app.listen(0, () => {
-      providerBaseUrl = `http://127.0.0.1:${server.address().port}`;
+      const addr = server.address() as AddressInfo;
+      providerBaseUrl = `http://127.0.0.1:${addr.port}`;
       done();
     });
   });

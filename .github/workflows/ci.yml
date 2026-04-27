@@ -1,0 +1,89 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  node-fast:
+    name: Node — unit + contract (no Docker)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: migration/node-services/package-lock.json
+      - run: npm ci --prefix migration/node-services
+      - name: Lint
+        run: npm run lint --prefix migration/node-services
+      - run: npm run build --prefix migration/node-services
+      - name: Unit tests
+        run: npm run test --prefix migration/node-services
+      - name: Contract — consumer (writes pact)
+        run: npm run test:pact:consumer --prefix migration/node-services
+      - name: Contract — provider verification
+        run: npm run test:pact:provider --prefix migration/node-services
+      - name: Upload pact artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pact-files
+          path: tests/pacts/*.json
+
+  node-integration:
+    name: Node — integration (testcontainers)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+          cache-dependency-path: migration/node-services/package-lock.json
+      - run: npm ci --prefix migration/node-services
+      - name: Integration tests (real MySQL via testcontainers)
+        run: npm run test:integration --prefix migration/node-services
+
+  e2e-and-parity:
+    name: Full stack — parity + e2e
+    runs-on: ubuntu-latest
+    needs: [node-fast]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install parity + e2e deps
+        run: |
+          npm ci --prefix tests/parity
+          npm ci --prefix tests/e2e
+      - name: Bring stack up (oracle + mysql + mule x2 + node x2)
+        run: npm start
+      - name: Wait for endpoints
+        run: |
+          for url in \
+            http://localhost:8081/customers/1 \
+            http://localhost:8091/customers/1 \
+            http://localhost:3002/health \
+            http://localhost:3000/health
+          do
+            echo "waiting for $url"
+            for i in $(seq 1 60); do
+              code=$(curl -s -o /dev/null -w '%{http_code}' "$url" || echo 000)
+              if [[ "$code" =~ ^(200|404|500)$ ]]; then break; fi
+              sleep 5
+            done
+          done
+      - name: Parity tests (Mule vs Node)
+        run: npm run test:parity
+      - name: E2E smoke tests
+        run: npm run test:e2e
+      - name: Dump container logs on failure
+        if: failure()
+        run: docker compose -f docker-compose.yml -f migration/docker-compose.override.yml --profile all logs --tail=200
+      - name: Stop stack
+        if: always()
+        run: npm stop
