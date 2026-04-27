@@ -3,6 +3,7 @@ import path from 'path';
 import fs from 'fs';
 import axios from 'axios';
 import helmet from 'helmet';
+import rateLimit from 'express-rate-limit';
 import pino from 'pino';
 import pinoHttp from 'pino-http';
 import { v4 as uuid } from 'uuid';
@@ -136,7 +137,17 @@ export function createApp(opts: CreateAppOptions = {}) {
   app.use('/docs', swaggerUi.serve, swaggerUi.setup(openapiSpec));
 
   // --- Auth (demo) ---
-  app.post('/auth/login', (req, res) => {
+  // Brute-force protection on the credential check endpoint only — the rest
+  // of the API stays open so the tester UI can fire requests freely.
+  const loginLimiter = rateLimit({
+    windowMs: 60_000,
+    limit: 5,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    message: { error: 'too many login attempts; try again in a minute' },
+  });
+
+  app.post('/auth/login', loginLimiter, (req, res) => {
     const { username, password } = (req.body || {}) as { username?: string; password?: string };
     if (!username || !password) {
       return res.status(400).json({ error: 'username and password required' });

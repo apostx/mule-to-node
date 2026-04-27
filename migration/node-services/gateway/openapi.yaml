@@ -133,6 +133,9 @@ paths:
         Demo credentials are `admin`/`admin` (override via `DEMO_USER` /
         `DEMO_PASS` env vars). In production this would be replaced by an
         external IdP (e.g. Azure AD).
+
+        **Rate limited:** 5 attempts per minute per source IP. Excess
+        requests get HTTP 429.
       requestBody:
         required: true
         content:

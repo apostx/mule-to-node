@@ -48,6 +48,26 @@ describe('Auth (JWT)', () => {
   });
 });
 
+describe('Login rate-limiter', () => {
+  // Fresh app so the limiter's per-IP counter starts at zero.
+  const app = createApp({});
+
+  it('returns 429 after 5 attempts in the same minute', async () => {
+    const send = () =>
+      request(app).post('/auth/login').send({ username: 'admin', password: 'wrong' });
+
+    // First 5 hit the credential check → 401.
+    for (let i = 0; i < 5; i++) {
+      const res = await send();
+      expect(res.status).toBe(401);
+    }
+    // 6th hits the limiter.
+    const blocked = await send();
+    expect(blocked.status).toBe(429);
+    expect(blocked.body.error).toMatch(/too many/i);
+  });
+});
+
 describe('OpenAPI docs', () => {
   const app = createApp({});
 
