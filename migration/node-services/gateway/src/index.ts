@@ -2,6 +2,7 @@ import express, { Request, Response, NextFunction, RequestHandler, ErrorRequestH
 import path from 'path';
 import fs from 'fs';
 import axios from 'axios';
+import helmet from 'helmet';
 import pino from 'pino';
 import pinoHttp from 'pino-http';
 import { v4 as uuid } from 'uuid';
@@ -10,7 +11,23 @@ import swaggerUi from 'swagger-ui-express';
 import YAML from 'yaml';
 import { login, requireJwt, AuthedRequest } from './auth';
 
-const logger = pino({ level: process.env.LOG_LEVEL || 'info' });
+const logger = pino({
+  level: process.env.LOG_LEVEL || 'info',
+  redact: {
+    paths: [
+      'req.headers.authorization',
+      'req.headers.cookie',
+      'res.headers["set-cookie"]',
+      'password',
+      'token',
+      'jwt',
+      '*.password',
+      '*.token',
+      '*.jwt',
+    ],
+    censor: '[redacted]',
+  },
+});
 
 const register = new client.Registry();
 client.collectDefaultMetrics({ register });
@@ -86,6 +103,9 @@ export function createApp(opts: CreateAppOptions = {}) {
   const app = express();
 
   app.use(requestIdMiddleware);
+  // CSP disabled because Swagger UI at /docs uses inline styles/scripts.
+  // Other helmet defaults (HSTS, XCTO, X-Frame-Options, etc.) stay on.
+  app.use(helmet({ contentSecurityPolicy: false }));
   app.use(express.json());
   app.use(pinoHttp({ logger }));
   app.use(metricsMiddleware);
@@ -223,5 +243,22 @@ export function createApp(opts: CreateAppOptions = {}) {
 
 if (require.main === module) {
   const port = Number(process.env.PORT || 3000);
-  createApp().listen(port, () => logger.info({ port }, 'gateway listening'));
+  const server = createApp().listen(port, () => logger.info({ port }, 'gateway listening'));
+
+  const shutdown = (signal: string) => {
+    logger.info({ signal }, 'shutting down');
+    server.close((err) => {
+      if (err) {
+        logger.error({ err }, 'shutdown error');
+        process.exit(1);
+      }
+      process.exit(0);
+    });
+    setTimeout(() => {
+      logger.error('forced shutdown after 10s');
+      process.exit(1);
+    }, 10_000).unref();
+  };
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 }

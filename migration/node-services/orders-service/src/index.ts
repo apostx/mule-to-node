@@ -1,11 +1,29 @@
 import express, { ErrorRequestHandler, RequestHandler } from 'express';
+import helmet from 'helmet';
 import pino from 'pino';
 import pinoHttp from 'pino-http';
 import { v4 as uuid } from 'uuid';
 import client from 'prom-client';
 import ordersRouter from './routes/orders';
+import { getPool } from './db/mysql';
 
-const logger = pino({ level: process.env.LOG_LEVEL || 'info' });
+const logger = pino({
+  level: process.env.LOG_LEVEL || 'info',
+  redact: {
+    paths: [
+      'req.headers.authorization',
+      'req.headers.cookie',
+      'res.headers["set-cookie"]',
+      'password',
+      'token',
+      'jwt',
+      '*.password',
+      '*.token',
+      '*.jwt',
+    ],
+    censor: '[redacted]',
+  },
+});
 
 const register = new client.Registry();
 client.collectDefaultMetrics({ register });
@@ -52,6 +70,7 @@ export function createApp() {
   const app = express();
 
   app.use(requestIdMiddleware);
+  app.use(helmet());
   app.use(express.json());
   app.use(pinoHttp({ logger }));
   app.use(metricsMiddleware);
@@ -85,5 +104,27 @@ export function createApp() {
 
 if (require.main === module) {
   const port = Number(process.env.PORT || 3002);
-  createApp().listen(port, () => logger.info({ port }, 'orders-service listening'));
+  const server = createApp().listen(port, () => logger.info({ port }, 'orders-service listening'));
+
+  const shutdown = (signal: string) => {
+    logger.info({ signal }, 'shutting down');
+    server.close(async (err) => {
+      if (err) {
+        logger.error({ err }, 'shutdown error');
+        process.exit(1);
+      }
+      try {
+        await getPool().end();
+      } catch (poolErr) {
+        logger.error({ err: poolErr }, 'pool close error');
+      }
+      process.exit(0);
+    });
+    setTimeout(() => {
+      logger.error('forced shutdown after 10s');
+      process.exit(1);
+    }, 10_000).unref();
+  };
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 }
